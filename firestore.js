@@ -2,7 +2,7 @@
 
 // Initialize Firebase
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
-import { getFirestore, collection, addDoc, getDocs, doc, getDoc, updateDoc, deleteDoc, query, where } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+import { getFirestore, collection, addDoc, getDocs, doc, getDoc, updateDoc, deleteDoc, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 
 // Load Firebase config from config.js
 if (!window.FIREBASE_CONFIG) {
@@ -223,6 +223,26 @@ window.firestoreExpense = {
       console.error("Error reading expense:", error);
       throw error;
     }
+  },
+
+  // Listen for live changes to a session's expenses.
+  // Calls onChange with the full, oldest-first list on load and after every change.
+  // Returns an unsubscribe function.
+  subscribe(session_id, onChange, onError) {
+    const q = query(collection(db, "expense"), where("session_id", "==", session_id));
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const data = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const time = (e) => (e.createdAt && e.createdAt.toMillis ? e.createdAt.toMillis() : Number.MAX_SAFE_INTEGER);
+        data.sort((a, b) => time(a) - time(b));
+        onChange(data);
+      },
+      (error) => {
+        console.error("Error listening to expenses:", error);
+        if (onError) onError(error);
+      }
+    );
   },
 
   // Update an expense

@@ -279,9 +279,11 @@ document.getElementById('addExpenseBtn').onclick = async function() {
       }
     } catch (e) {
       alert('Failed to add expense to database.');
+      return;
     }
   }
-  addExpenseLocal(newExpense);
+  // In a live session the Firestore listener adds it to the list
+  if (!isLiveSynced()) addExpenseLocal(newExpense);
   document.getElementById('expenseName').value = '';
   document.getElementById('expenseAmount').value = '';
   document.getElementById('expenseGst').value = '1.19';
@@ -454,6 +456,41 @@ copyBtn.onclick = async function() {
   }
 };
 
+// --- Live sync for shared sessions ---
+// While a shared session is open, Firestore listeners own the `expenses` data:
+// add/edit/remove write to the database and the listener updates the list.
+const expenseUnsubscribers = [];
+function isLiveSynced() {
+  return expenseUnsubscribers.length > 0;
+}
+// Resolves once the first snapshot for this session has arrived.
+function subscribeToExpenses(sessionDbId, sessionTitle) {
+  return new Promise((resolve, reject) => {
+    let firstSnapshot = true;
+    const unsubscribe = window.firestoreExpense.subscribe(
+      sessionDbId,
+      (exps) => {
+        expenses[sessionTitle] = exps;
+        if (firstSnapshot) {
+          firstSnapshot = false;
+          resolve();
+        } else {
+          renderExpenseList();
+        }
+      },
+      (error) => {
+        if (firstSnapshot) {
+          firstSnapshot = false;
+          reject(error);
+        } else {
+          showToast('Lost live connection to this session. Reload to see the latest changes.', 'error', 4000);
+        }
+      }
+    );
+    expenseUnsubscribers.push(unsubscribe);
+  });
+}
+
 // --- Restore session/expenses if sessionid in URL ---
 async function restoreSessionFromUrl() {
   const sessionId = getSessionIdFromUrl();
@@ -515,17 +552,11 @@ async function restoreSessionFromUrl() {
       document.getElementById('multiSessionNamesDiv').classList.add('d-none');
       if (sessions[0]) document.getElementById('singleSessionName').value = sessions[0];
     }
-    // Get expenses for each session
+    // Load expenses for each session and keep them in sync live,
+    // so changes made in other tabs/devices show up without reloading.
     expenses = {};
-    if (session.type === 'multi' && childSessions.length > 0) {
-      for (const s of childSessions) {
-        const exps = await window.firestoreExpense.read({ session_id: s.id });
-        expenses[s.title] = exps || [];
-      }
-    } else {
-      const exps = await window.firestoreExpense.read({ session_id: session.id });
-      expenses[session.title] = exps || [];
-    }
+    const liveSessions = (session.type === 'multi' && childSessions.length > 0) ? childSessions : [session];
+    await Promise.all(liveSessions.map(s => subscribeToExpenses(s.id, s.title)));
     currentSessionIdx = 0;
     renderParticipants();
     renderSessionTabs();
@@ -829,12 +860,16 @@ window.editExpense = function(idx) {
       } catch (e) {
         alert('Failed to update expense in database.');
         console.log(e)
+        return;
       }
     }
-    exps[idx] = { ...exp, name, amount, gst, paid_by: paidBy, split_by: splitAmong };
-    expenses[sessionTitle] = exps;
-    renderExpenseList();
-    saveToLocal();
+    // In a live session the Firestore listener updates the list
+    if (!isLiveSynced()) {
+      exps[idx] = { ...exp, name, amount, gst, paid_by: paidBy, split_by: splitAmong };
+      expenses[sessionTitle] = exps;
+      renderExpenseList();
+      saveToLocal();
+    }
     // Reset form and button
     document.getElementById('expenseName').value = '';
     document.getElementById('expenseAmount').value = '';
@@ -854,8 +889,11 @@ window.removeExpense = async function(idx) {
       await window.firestoreExpense.delete(exp.id); // Pass only the id, not the whole object
     } catch (e) {
       alert('Failed to delete expense from database.');
+      return;
     }
   }
+  // In a live session the Firestore listener removes it from the list
+  if (isLiveSynced()) return;
   expenses[sessionTitle].splice(idx, 1);
   renderExpenseList();
   saveToLocal();
@@ -1058,6 +1096,8 @@ document.getElementById('resetSplitterBtn').addEventListener('click', function()
 function resetSplitterState() {
   if (confirm('Are you sure you want to reset the bill splitter? This will erase all unsaved session data.')) {
     localStorage.removeItem('billSplitterSession');
+    // Stop live sync so the shared session's expenses don't reappear
+    while (expenseUnsubscribers.length) expenseUnsubscribers.pop()();
     participants = [];
     sessionType = 'single';
     sessions = [];
