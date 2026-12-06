@@ -72,6 +72,36 @@
         border-color: #a3bfa3;
         box-shadow: 0 2px 8px rgba(17, 75, 95, 0.06);
       }
+      .expense-list li.expense-item {
+        gap: 0.75em;
+      }
+      .expense-info {
+        flex: 1;
+        min-width: 0;
+      }
+      .expense-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 0.75em;
+      }
+      .expense-name {
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      .expense-cost {
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .expense-details {
+        font-size: 0.875em;
+        overflow-wrap: anywhere;
+      }
+      .expense-actions {
+        display: flex;
+        gap: 0.375em;
+        flex-shrink: 0;
+      }
       #sessionTabs {
         display: flex;
         flex-wrap: wrap;

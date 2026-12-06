@@ -767,11 +767,18 @@ function renderExpenseList() {
   const exps = expenses[sessionTitle] || [];
   
   list.innerHTML = exps.map((exp, idx) =>
-    `<li>
-      <span class="expense-name">${exp.name}</span> - $${(exp.amount * (exp.gst || 1.19)).toFixed(2)} 
-      <span class="text-secondary">(Paid by ${exp.paid_by || exp.paidBy}, split among ${(exp.split_by || exp.splitAmong || []).join(', ')}, GST: ${exp.gst || 1.19})</span>
-      <button class="btn btn-sm btn-outline-primary ms-2" onclick="editExpense(${idx})">Edit</button>
-      <button class="btn btn-sm btn-outline-danger ms-1" onclick="removeExpense(${idx})">Remove</button>
+    `<li class="expense-item">
+      <div class="expense-info">
+        <div class="expense-top">
+          <span class="expense-name">${exp.name}</span>
+          <span class="expense-cost">$${(exp.amount * (exp.gst || 1.19)).toFixed(2)}</span>
+        </div>
+        <div class="expense-details text-secondary">(Paid by ${exp.paid_by || exp.paidBy}, split among ${(exp.split_by || exp.splitAmong || []).join(', ')}, GST: ${exp.gst || 1.19})</div>
+      </div>
+      <div class="expense-actions">
+        <button class="btn btn-sm btn-outline-primary" onclick="editExpense(${idx})" title="Edit" aria-label="Edit expense"><i class="bi bi-pencil"></i></button>
+        <button class="btn btn-sm btn-outline-danger" onclick="removeExpense(${idx})" title="Remove" aria-label="Remove expense"><i class="bi bi-trash"></i></button>
+      </div>
     </li>`
   ).join('');
   // Auto-calculate settlements whenever expenses change
